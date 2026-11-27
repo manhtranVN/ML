@@ -1,0 +1,118 @@
+{
+  "model_type": "ridge",
+  "winner_name": "ridge_100",
+  "architecture": "12 -> 1 (ridge_100)",
+  "feature_names": [
+    "(t_out - t_hat)/20",
+    "((t_out - t_hat)/20)^2",
+    "d_oat_step",
+    "sin(hod)",
+    "cos(hod)",
+    "is_weekday",
+    "is_occupied",
+    "comfort_soon",
+    "tts_norm",
+    "ttc_norm",
+    "(t_wall - t_hat)/5",
+    "d_z_kalman"
+  ],
+  "x_mean": [
+    -0.5843465515727134,
+    1.2205800583181725,
+    -0.0023530574220924343,
+    -0.021215044965980746,
+    -0.00023142940609167654,
+    0.6276595744680851,
+    0.2783687943262411,
+    0.2872340425531915,
+    0.17121010658443503,
+    0.7464539007092199,
+    -0.0014124511292365604,
+    0.006504876990415794
+  ],
+  "x_scale": [
+    0.9376135480153023,
+    1.5414186880726348,
+    0.1302193496468371,
+    0.6993099430477919,
+    0.7145036497297076,
+    0.4834284156385498,
+    0.4481959489690644,
+    0.452471708896771,
+    0.3380035567504169,
+    0.4184503594826341,
+    0.09271292840167654,
+    0.4598465811579279
+  ],
+  "W1": [],
+  "b1": [],
+  "W2": [
+    0.013193624094128609,
+    0.0067628659307956696,
+    0.004368442110717297,
+    0.0036873240023851395,
+    0.01501826848834753,
+    -0.0038773007690906525,
+    -0.006111384369432926,
+    0.01972542144358158,
+    -0.01053969282656908,
+    0.012651201337575912,
+    0.03321211040019989,
+    -0.009002609178423882
+  ],
+  "b2": -0.0009047272615134716,
+  "cv_candidates": [
+    {
+      "name": "mlp_12_a2",
+      "train_r2": 0.4267577528953552,
+      "cv_val_r2": 0.2658551335334778,
+      "cv_val_rmse": 0.03228326526845651,
+      "cv_val_mae": 0.016185220330953598
+    },
+    {
+      "name": "mlp_16_a5",
+      "train_r2": 0.40724432468414307,
+      "cv_val_r2": 0.23734122514724731,
+      "cv_val_rmse": 0.032904228007607436,
+      "cv_val_mae": 0.01690101996064186
+    },
+    {
+      "name": "ridge_100",
+      "train_r2": 0.4510055184364319,
+      "cv_val_r2": 0.3085390329360962,
+      "cv_val_rmse": 0.03133072336342329,
+      "cv_val_mae": 0.016369223594665527
+    },
+    {
+      "name": "huber_10",
+      "train_r2": 0.35854738513113993,
+      "cv_val_r2": 0.210868488991245,
+      "cv_val_rmse": 0.03347042867743578,
+      "cv_val_mae": 0.013762500150705568
+    }
+  ],
+  "metrics": {
+    "n_train_cv": 130848,
+    "n_val_cv": 37224,
+    "n_all": 168072,
+    "cv_val_r2": 0.3085390329360962,
+    "cv_val_rmse": 0.03133072336342329,
+    "zero_val_rmse": 0.03767820807769183,
+    "cv_val_mae": 0.016369223594665527,
+    "zero_val_mae": 0.01522001437842846,
+    "full_r2": 0.43571221828460693,
+    "full_rmse": 0.03688426032059829,
+    "full_mae": 0.018561292439699173
+  },
+  "train_scenarios": [
+    "smart_buildings/training_scenarios/building_train_2/fairbanks_2/config.gin",
+    "smart_buildings/training_scenarios/building_train_4/denver_2/config.gin",
+    "smart_buildings/training_scenarios/building_train_1/phoenix_5/config.gin",
+    "smart_buildings/training_scenarios/building_train_4/singapore_3/config.gin"
+  ],
+  "val_scenarios": [
+    "smart_buildings/training_scenarios/building_train_8/atlanta_1/config.gin",
+    "smart_buildings/training_scenarios/building_train_7/denver_5/config.gin"
+  ],
+  "wall_seconds": 135.4767581000001
+}

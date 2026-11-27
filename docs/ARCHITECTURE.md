@@ -1,0 +1,54 @@
+# Kiến trúc hệ thống & Giải thích chi tiết từng Module (`v7_clean`)
+
+Tài liệu này giải thích rõ **tư duy thiết kế tách module** của phiên bản `v7_clean`, luồng dữ liệu ở mỗi bước 5 phút, và cách `v7_clean` khắc phục 4 nguyên nhân khiến `v6` (`0.00991`) kém hơn `v5` (`0.00981`) trên tập test ẩn của Kaggle.
+
+---
+
+## 1. Luồng điều khiển 5 phút / bước (`Control Loop`)
+
+```mermaid
+flowchart TD
+    OBS["Observation obs(k)<br/>Nhiệt độ vùng, OAT, số người, giờ/thứ, HWS"] --> SCHED["1. schedule.py<br/>Giải mã (hour, dow) & Holiday Gate<br/>Chọn regime: occupied / precond / unoccupied"]
+    OBS --> KALMAN["2. thermal_id.py (Kalman-6 + Smith)<br/>Học [b_z, a_wall, a_slab, c_out, d_0, d_ig]<br/>Dự đoán t_hat (bù trễ 1 bước) & sigma_z"]
+    SCHED --> TARGETS["Tính biên mục tiêu [t_lo_z, t_hi_z]<br/>và tải nhiệt cần thiết Q_req (W) mỗi vùng"]
+    KALMAN --> TARGETS
+    TARGETS --> AHU["3. ahu_mpc.py<br/>Tối ưu 1D Economizer / Chiller / Quạt (T_set, r_cmd, P_k)<br/>+ KKT Terminal Coasting cuối giờ (kkt_term_mult=0.90)"]
+    AHU --> VAV["4. hws_opt.py<br/>Giải lệnh từng VAV (damper, reheat valve)<br/>Tối ưu nước nóng T_w & áp suất bơm động dP"]
+    VAV --> ACT["Action trả về Simulator / Kaggle<br/>continuous_action [-1,1], discrete_action {0,1}"]
+    VAV -.->|"Lưu (ca_act, T_sa, Q_reheat) làm u_prev1"| KALMAN
+```
+
+---
+
+## 2. Trách nhiệm cụ thể của từng Module trong `smart_buildings/policies/v7_clean/`
+
+| File | Lớp / Hàm chính | Đầu vào | Đầu ra & Trách nhiệm |
+| :--- | :--- | :--- | :--- |
+| **`constants.py`** | `DEFAULT_V7_PARAMS`, `fuel_weights`, `find_bounds`, `normalize_to_action` | Metadata chuẩn hóa của tòa nhà, giờ `hour` | Chứa hằng số vật lý của bộ mô phỏng (`AIR_CP_VOL = 1207.2`, `CHILLER_COP = 3.5`, `FAN_EFF = 0.9`), bảng giá điện TOU + carbon theo giờ, và hàm ánh xạ vật lý <-> chuẩn hóa `[-1, 1]`. |
+| **`schedule.py`** | `decode_time`, `ScheduleTracker` | Vector `obs`, `n_total_zones`, `all_t_hat` | Giải mã chính xác giờ & thứ (`round()` cho `dow`), phát hiện **ngày lễ Mỹ** (`hol_steps` = 3 hoặc 4), người về sớm sau 13:00, cắt bước ảo **18:55**, và bật **Preconditioning** gia nhiệt/làm mát sớm có bù trễ `0.17h`. |
+| **`thermal_id.py`** | `ZoneThermalModel` | `t_obs`, `t_out`, `cm_f`, lệnh cũ `u_prev2` | Duy trì bộ lọc **Kalman-RLS 6 trạng thái** riêng cho mỗi VAV zone để học `theta = [b_z, a_wall, a_slab, c_out, d_0, d_ig]`; chạy **Smith Predictor 1 bước** để khử trễ đo đạc và xuất độ bất định `sigma_z` từ ma trận hiệp phương sai `P`. |
+| **`ahu_mpc.py`** | `plan_ahu_airside`, `should_kkt_coast_terminal` | `q_reqs`, `t_hats`, `t_free_nexts`, `t_out`, `w_elec`, `w_gas` | Với mỗi AHU: (1) tìm tổ hợp `(T_set, r_cmd, P_k)` tối thiểu hóa chi phí điện + gas + comfort penalty (ưu tiên 100% gió tươi khi trời mát); (2) trong 45 phút cuối ngày, quyết định có **tắt sớm AHU (KKT coasting)** hay không. |
+| **`hws_opt.py`** | `solve_vav_commands`, `optimize_hws_and_pump`, `estimate_zone_reheat_watts` | Phương án AHU, `t_w_sensor`, tải sưởi toàn tòa nhà | Tính độ mở từng van VAV (`damper` và `reheat`), tính `t_w_set` an toàn cho cả **Boiler lẫn ASHP** (`310 K` mặc định, chỉ tăng mượt khi tải lớn > 0.65), hạ áp suất bơm `dP ~ v_max^2` và tính lại `q_reheat` thực tế đưa về Kalman. |
+| **`policy.py`** | `CleanEconomicMPCV7Policy` | `building_meta_data`, `obs` | Nhạc trưởng kết nối 5 bước trên thành một vòng `get_action(obs)` sạch sẽ, bất biến kích thước tòa nhà (chạy từ 12 vùng đến 104+ vùng không cần chỉnh tay). |
+
+---
+
+## 3. Phân tích 4 nguyên nhân khiến `v6` (`0.00991`) tụt hạng so với `v5` (`0.00981`) và cách `v7_clean` sửa dứt điểm
+
+Sau khi phân tích mã nguồn simulator (`randomized_arrival_departure_occupancy.py`, `air_source_heat_pump.py`, `hot_water_system.py`, `scenario_generator.py`) và bóc tách log trên `atlanta_2` (10 ngày) + `fairbanks_7`:
+
+1. **Holiday Gate quá gắt (`hol_steps = 2` ở `v6`)**
+   - *Vấn đề:* Trong simulator, xác suất mỗi người đến văn phòng mỗi bước 5 phút từ `06:00–12:00` chỉ là $1/36$. Với các tòa nhà ít người ở tập test ẩn (ví dụ 20–30 vùng, ~1 người/vùng), xác suất 0 người ở lúc `06:05` (`step = 2`) lên tới ~18%–32%, khiến `v6` tắt nhầm cả ngày thường và chịu phạt comfort cực nặng.
+   - *Cách `v7_clean` sửa:* Mở ngưỡng an toàn `hol_steps = 3` (nếu `>= 25` vùng) và `hol_steps = 4` (nếu `< 25` vùng).
+
+2. **Preconditioning buổi sáng thứ Hai quá hung hãn (`precond_heat_max = 50 K/h`, `lag = 0.12h`, `lead = 2.5h`)**
+   - *Vấn đề:* Trên `atlanta_2` ngày 7 (buổi sáng thứ Hai khi bình nước nóng đã nguội qua cuối tuần), `v6` trì hoãn sưởi tới sát giờ mở cửa do tin vào tốc độ `50 K/h`, khiến khi người vào phòng nhiệt độ chưa kịp lên và `w_prod_loss` tăng vọt **44 lần** (`0.00044` vs `0.00001` của `v5`).
+   - *Cách `v7_clean` sửa:* Khôi phục thang dốc an toàn của `v5` (`precond_heat_rate = 20.0`, `precond_lag_hr = 0.17`, `precond_max_lead_hr = 1.25`).
+
+3. **Tối ưu bình Boiler giả định cứng áp dụng nhầm cho tòa dùng bơm nhiệt điện (ASHP)**
+   - *Vấn đề:* `v6` giả định HWS luôn có bình chứa Boiler dung tích `6.27 MJ/K` và đẩy `T_w` lên `350 K` khi `max_v_20 > 0.35`. Nhưng simulator có loại hệ thống **ASHP** (`air_source_heat_pump.py`) không có bình chứa nhiệt và có tổn thất vỏ ngoài gấp ~3 lần Boiler (`22.4 W/K` vs `7.3 W/K`), khiến `v6` lãng phí điện nặng trên các tòa ASHP ở tập ẩn.
+   - *Cách `v7_clean` sửa:* Trở lại chiến lược an toàn chung cho cả Boiler lẫn ASHP (`310 K` nền, chỉ tăng mượt khi `max_v_20 > 0.65` hoặc thiếu nhiệt > `0.8 K`), kết hợp giảm áp suất bơm `dP ~ v_max^2`.
+
+4. **Tắt KKT Terminal Coasting (`kkt_term_mult = 0.0`) và gán cứng `MAX_AHU_FLOW_M3S = 20.0`**
+   - *Vấn đề:* `v6` vô hiệu hóa tắt sớm cuối ngày (`kkt_term_mult = 0.0`), bỏ phí tiết kiệm năng lượng 15–30 phút cuối chiều (`18:15–18:55`). Đồng thời `scenario_generator.py` tính lưu lượng AHU theo `2.0 * n_zones_per_ahu` chứ không cố định `20 m³/s`.
+   - *Cách `v7_clean` sửa:* Khôi phục `kkt_term_mult = 0.90` (sử dụng quỹ đạo thả trôi từ **Kalman-6**) và bỏ hằng số gán cứng `20.0`.

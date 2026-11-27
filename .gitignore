@@ -38,3 +38,10 @@ smart_buildings/test_buildings/
 smart_buildings/test_scenarios/
 **/holdout*/
 **/test_set*/
+
+# Local generated validation scenarios & large binary caches
+val_data/
+*.npz
+*.npy
+.pytest_cache/
+

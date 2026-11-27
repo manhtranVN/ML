@@ -1,0 +1,27 @@
+{
+  "best_params": {
+    "margin_lo_base": 0.012777063101576183,
+    "margin_hi_base": 0.08262379212492639,
+    "k_unc_margin": 0.15,
+    "coast_hours": 0.5,
+    "gamma_heat": 0.85,
+    "gamma_cool": 0.85,
+    "ki_zone": 0.08,
+    "w_ml_drift": 0.0,
+    "precond_heat_rate": 7.993422191251787,
+    "precond_cool_rate": 8.0,
+    "unocc_heat_guard": 31.57339567576105,
+    "hws_base_temp": 316.0
+  },
+  "best_train_mean_mae": 0.007679275054253291,
+  "baseline_noml_mae": 0.007774395216790708,
+  "baseline_ml05_mae": 0.00777535650209984,
+  "total_evals": 28,
+  "train_scenarios": [
+    "smart_buildings/training_scenarios/building_train_8/fairbanks_8/config.gin",
+    "smart_buildings/training_scenarios/building_train_4/denver_2/config.gin",
+    "smart_buildings/training_scenarios/building_train_1/phoenix_5/config.gin",
+    "smart_buildings/training_scenarios/building_train_8/singapore_7/config.gin"
+  ],
+  "episode_steps": 480
+}
