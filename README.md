@@ -19,7 +19,7 @@ smart-buildings-2026/
 │   ├── baselines/                  # Các policy mẫu của BTC (PID, BangBang, Fixed...)
 │   └── policies/
 │       ├── v7_clean/               # [1A] Bản nền module hóa (Kaggle LB: 0.00969, Rank #123)
-│       ├── v8_paper_mpc/           # [1B] BẢN NÂNG CẤP TỪ PAPER (Drgoňa 2020, Bünning 2022, Arroyo 2022)
+│       ├── v8_paper_mpc/           # [1B] Bản MPC nâng cấp từ paper (Kaggle LB: 0.00965, Top 120)
 │       │   ├── __init__.py         #     Export PaperEconomicMPCV8Policy
 │       │   ├── constants.py        #     Hằng số vật lý + Boiler tank + tham số v8
 │       │   ├── schedule.py         #     Giải mã giờ/thứ, Holiday Gate, Preconditioning an toàn
@@ -27,19 +27,36 @@ smart-buildings-2026/
 │       │   ├── ahu_mpc.py          #     1D AHU MPC + Tích lạnh sáng (Drgoňa 2020) + KKT từng vùng (Arroyo 2022)
 │       │   ├── hws_opt.py          #     PlantIdentifier (Boiler vs ASHP, Drgoňa 2020) & tối ưu bơm dP
 │       │   └── policy.py           #     Bộ điều phối chính PaperEconomicMPCV8Policy
+│       ├── v9_pcnn_dpc/            # [1C] NHÁNH ML/DL TỪ PAPER (PCNN + Differentiable MPC)
+│       │   ├── __init__.py         #     Export PCNNDPCPolicy
+│       │   ├── pcnn_model.py       #     PCNNThermalResidual (Di Natale 2022, trọng số softplus đơn điệu)
+│       │   ├── dpc_controller.py   #     DPCControlHead (Drgoňa 2021 / Chen 2020 Gnu-RL, 10->12->3)
+│       │   └── policy.py           #     Bộ điều phối PCNNDPCPolicy (kế thừa backbone v8_paper_mpc)
 │       └── ...                     # Lịch sử phát triển v1 -> v6 (economic_mpc_v5.py, v6.py)
+│
+├── models/                         # Trọng số ML/DL nhẹ đã train (JSON, nạp pure-NumPy khi nộp offline)
+│   └── v9_pcnn_dpc_weights.json    #     Trọng số v9_pcnn_dpc (9,724 bytes, Zero leakage từ val_data/)
+│
+├── kaggle/                         # Notebook train trên GPU Kaggle (tùy chọn mở rộng)
+│   ├── build_kaggle_v9_notebook.py #     Script sinh notebook PyTorch GPU
+│   └── SmartBuildings_v9_PCNN_DPC_PyTorch_Train.ipynb  # Train PyTorch trên toàn bộ train_data/
 │
 ├── submissions/                    # [2] NOTEBOOK & SCRIPT NỘP BÀI KAGGLE (TÁCH RIÊNG)
 │   ├── build_v7_submit.py          #     Đóng gói `v7_clean/` -> SmartBuildings_v7_Submit.ipynb
 │   ├── build_v8_submit.py          #     Đóng gói `v8_paper_mpc/` -> SmartBuildings_v8_Submit.ipynb
+│   ├── build_v9_submit.py          #     Đóng gói `v9_pcnn_dpc/` + JSON weights -> SmartBuildings_v9_Submit.ipynb
 │   ├── kaggle_submit_v7_loader.py  #     Script offline `v7_clean`
 │   ├── kaggle_submit_v8_loader.py  #     Script offline `v8_paper_mpc` khớp bit-for-bit
+│   ├── kaggle_submit_v9_loader.py  #     Script offline `v9_pcnn_dpc` khớp bit-for-bit
 │   ├── SmartBuildings_v7_Submit.ipynb  # Notebook nộp Kaggle bản `v7_clean` (0.00969)
-│   └── SmartBuildings_v8_Submit.ipynb  # Notebook nộp Kaggle bản mới nhất `v8_paper_mpc`
+│   ├── SmartBuildings_v8_Submit.ipynb  # Notebook nộp Kaggle bản `v8_paper_mpc` (0.00965, Top 120)
+│   └── SmartBuildings_v9_Submit.ipynb  # Notebook nộp Kaggle bản mới nhất `v9_pcnn_dpc`
 │
 ├── experiments/                    # [3] KỊCH BẢN KIỂM THỬ & SO SÁNH HIỆU NĂNG
 │   ├── benchmark_v7.py             #     Kiểm thử `v7_clean` vs `v5`/`v6`
-│   └── benchmark_v8.py             #     Kiểm thử `v8_paper_mpc` vs `v7_clean` (+ PlantID + Unseen OOD)
+│   ├── benchmark_v8.py             #     Kiểm thử `v8_paper_mpc` vs `v7_clean` (+ PlantID + Unseen OOD)
+│   ├── train_v9_pcnn_dpc.py        #     Huấn luyện PCNN + DPC thuần NumPy (không leakage `val_data/`)
+│   └── benchmark_v9.py             #     Kiểm thử `v9_pcnn_dpc` vs `v8_paper_mpc` (+ đơn điệu OOD)
 ├── kaggle/                         #     Pipeline huấn luyện co-training ML trên Kaggle (v3–v6)
 ├── report/                         #     Báo cáo học phần (`bao_cao_smart_buildings.md`) & biểu đồ
 └── docs/                           #     Tài liệu kiến trúc & README gốc của BTC
@@ -72,8 +89,20 @@ smart-buildings-2026/
 | `v5_physics` | Economic MPC + KKT + HWS Pump | `0.00981` | Kỷ lục cũ trước khi tái cấu trúc |
 | `v5_ML` | Co-trained `v5` + Neural Head | `0.00984` | Ensemble Mạnh & Phong |
 | `v6_ML` / `v6_physics` | Kalman-6 + Tank Harvest + `hol_steps=2` | `0.00991` | Tụt nhẹ trên hidden test do 4 lỗi ngoại suy (xem `docs/ARCHITECTURE.md`) |
-| **`v7_clean`** | **Modular `v5` + Kalman-6 + 1D AHU + Fix 4 lỗi `v6`** | **`0.00969`** | **Best Kaggle Public LB (Rank #123 — INT3405E2_HTK)** |
-| **`v8_paper_mpc`** | **Nâng cấp `v7_clean` từ paper (Drgoňa 2020, Bünning 2022, Arroyo 2022)** | *Chờ nộp Kaggle* | Thắng toàn diện `v7_clean` trên Check 2, 10d, `fairbanks_7` & Unseen OOD |
+| **`v7_clean`** | **Modular `v5` + Kalman-6 + 1D AHU + Fix 4 lỗi `v6`** | **`0.00969`** | Đạt Rank #123 — INT3405E2_HTK |
+| **`v8_paper_mpc`** | **Nâng cấp `v7_clean` từ paper (Drgoňa 2020, Bünning 2022, Arroyo 2022)** | **`0.00965`** | **Best Kaggle Public LB hiện tại (Top 120 — INT3405E2_HTK)** |
+| **`v9_pcnn_dpc`** | **Nhánh ML/DL (PCNN Di Natale 2022 + DPC Drgoňa 2021 / Chen 2020)** | *Chờ nộp Kaggle* | Thắng `v8` trên Check 2, `fairbanks_7` & OOD `val_data/` + giảm ~50% `exc>0%` |
+
+### 2C. Kiểm thử đối đầu `v9_pcnn_dpc` vs `v8_paper_mpc` (`experiments/benchmark_v9.py`)
+
+| Nhóm kiểm thử | `v8_paper_mpc` (MAE) | `v9_pcnn_dpc` (MAE) | Kết quả chính |
+| :--- | :---: | :---: | :--- |
+| Check 0 (Đơn điệu / AST / Bit-parity) | — | **Đạt 100%** | `0/1000` vi phạm OOD, `forbidden=[]`, `diff=0.0/0` |
+| Check 1 (`singapore_4` 104 zones, 100 steps) | — | **`mean=2.661ms`, `p99=3.443ms`** | Đáp ứng thời gian thực |
+| Check 2 Mean (4 khí hậu, 5 ngày) | `0.013684` (`exc>0=49.81%`) | **`0.013660`** (`exc>0=24.74%`) | **v9 thắng** (`fairbanks_1`, `phoenix_4`, `singapore_4`; giảm 1/2 `prod` & `exc>0%`) |
+| Regression A (`atlanta_2`, 10 ngày) | **`0.002546`** (`exc>0=23.72%`) | `0.002550` (`exc>0=12.64%`) | Tương đương (~0.15%), giảm gần 1/2 vi phạm nhiệt |
+| Regression B (`fairbanks_7`, 5 ngày) | `0.005160` (`exc>0=27.49%`) | **`0.005146`** (`exc>0=13.02%`) | **v9 thắng** |
+| **Unseen OOD Mean (`val_data/`, 5 ngày)** | `0.008622` (`exc>0=15.76%`) | **`0.008612`** (`exc>0=10.56%`) | **v9 thắng cả `fairbanks_3` (`0.011114`) và `minneapolis_1` (`0.006109`)** |
 
 ### B. Kiểm chứng đối đầu `v8_paper_mpc` vs `v7_clean` (`experiments/benchmark_v8.py`, 28/11/2026)
 
@@ -122,4 +151,12 @@ Lệnh này tự động cập nhật đồng bộ cả:
 ```powershell
 $env:OMP_NUM_THREADS='1'; $env:OPENBLAS_NUM_THREADS='1'; $env:MKL_NUM_THREADS='1'; $env:NUMEXPR_NUM_THREADS='1'; $env:NUMBA_NUM_THREADS='1'
 .venv\Scripts\python.exe experiments\benchmark_v8.py
+```
+
+### Huấn luyện, đóng gói & benchmark nhánh ML/DL `v9_pcnn_dpc`
+```powershell
+$env:OMP_NUM_THREADS='1'; $env:OPENBLAS_NUM_THREADS='1'; $env:MKL_NUM_THREADS='1'; $env:NUMEXPR_NUM_THREADS='1'; $env:NUMBA_NUM_THREADS='1'
+.venv\Scripts\python.exe experiments\train_v9_pcnn_dpc.py
+.venv\Scripts\python.exe submissions\build_v9_submit.py
+.venv\Scripts\python.exe experiments\benchmark_v9.py --reuse-v8 results\benchmark_v8\summary.json
 ```

@@ -69,3 +69,16 @@ Từ bộ tài liệu học thuật đã tra cứu (`/paper-lookup`), `smart_bui
 4. **Huber Innovation Clipping cho Kalman-6 + Lưu lượng AHU thực tế (Bünning et al. 2022):**
    - Chặn sai số cập nhật Kalman ở `±1.20 K` để tránh cú sốc cửa mở/người vào bất ngờ làm hỏng `P`, đồng thời đo tỷ lệ nghẽn lưu lượng thực từ `ahs_ahu_i_supply_air_flowrate_sensor`.
    - **Bài học từ ablation trên `building_0502/minneapolis_1`:** Thử nghiệm hạ tốc độ gia nhiệt sớm theo công thức lý thuyết làm bật precond quá sớm (+2.0% MAE); sau khi giữ nguyên thang `precond` an toàn của `v7_clean`, `v8_paper_mpc` vượt `v7_clean` trên tất cả các tập Check 2, `atlanta_2` 10 ngày, `fairbanks_7`, và tập OOD chưa từng thấy `val_data/`.
+
+## 5. Nhánh ML/DL dựa trên Paper (`smart_buildings/policies/v9_pcnn_dpc/`)
+
+Được xây dựng phía trên `v8_paper_mpc` (LB `0.00965`, Top 120) mà không chạm vào mã nguồn `v7_clean`/`v8_paper_mpc`, bổ sung 2 mô-đun học máy bất biến kích thước vùng (size-invariant per-zone) và chạy hoàn toàn bằng NumPy khi nộp offline trên Kaggle:
+
+1. **`PCNNThermalResidual` (`pcnn_model.py` — Di Natale et al., 2022, Applied Energy):**
+   - Dự đoán phần dư nhiệt động học phi tuyến theo từng vùng (`d -> 16 -> 1`), sử dụng trọng số ràng buộc không âm `softplus` cho các đặc trưng tác động vật lý (`dT_sa`, `dT_out`, `dQ_load`) nhằm đảm bảo đạo hàm riêng nhiệt luôn đơn điệu (`0/1000` vi phạm trong kiểm tra OOD).
+   - **Phát hiện thực nghiệm ở Stage 1 (`train_v9_pcnn_dpc.py`):** Khi tách nghiêm ngặt không cho rò rỉ `val_data/`, `va_rmse` trên `denver_7 + fairbanks_7` giữ nguyên ở `0.06113` so với `0.06070` của Kalman-6 thuần; cổng kiểm định tự động đặt `w_pcnn = 0.0`, xác nhận nhận định của Bünning et al. (2022) rằng mạng nơ-ron nhiệt khó tổng quát hóa sang vỏ bọc tòa nhà chưa từng thấy chỉ sau vài ngày dữ liệu.
+
+2. **`DPCControlHead` (`dpc_controller.py` — Differentiable Predictive Control: Drgoňa et al., 2021 & Chen et al., 2020 Gnu-RL):**
+   - Mạng điều khiển gọn `10 -> 12 (tanh) -> 3 (tanh)` khởi tạo lớp cuối bằng 0, tinh chỉnh ngưỡng lưu lượng (`d_m_lo`, `d_m_hi`) và hệ số bù thoải mái (`d_gam`) trực tiếp qua lan truyền ngược giải tích chính xác qua mô hình nhiệt khả vi `H = 6` bước (`max_rel_err = 4.01e-05` so với sai phân hữu hạn).
+   - **Bài học sửa lỗi suy biến L2 (L2 collapse):** Trọng số chính quy hóa ban đầu `l2 = 5e-3` lấn át gradient rollout bậc `O(1e-5)` làm `W1, W2 -> 0` (đầu ra hằng số). Sau khi chuẩn hóa thang loss `LOSS_SCALE = 1000.0`, giảm `l2 = 1e-6` và thêm nhiễu ngẫu nhiên không chệch `N(0, 0.035^2)` kèm ReLU từng đoạn trong mô hình rollout, mạng học được hành vi phụ thuộc trạng thái thực (`std = 0.0053 - 0.0100` trên holdout), hạ rollout loss holdout từ `0.157702 -> 0.143256`, và quét vòng kín trên `denver_7 + fairbanks_7` cải thiện đơn điệu từ `w=0.0: 0.002170` xuống `w=1.0: 0.002151` (`w_dpc = 1.0`).
+   - **Kết quả kiểm thử toàn diện (`benchmark_v9.py`):** Vượt `v8_paper_mpc` trên Check 2 (`0.013660` vs `0.013684`), `fairbanks_7` (`0.005146` vs `0.005160`), và cả 2 kịch bản Unseen OOD `val_data/` (`0.008612` vs `0.008622`), đồng thời giảm khoảng một nửa `prod` và tỷ lệ vi phạm thoải mái `exc>0%` (`49.81% -> 24.74%` trên Check 2, `15.76% -> 10.56%` trên OOD `val_data/`).
