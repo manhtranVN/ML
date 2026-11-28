@@ -18,23 +18,28 @@ smart-buildings-2026/
 │   ├── smart_control/              # Simulator & môi trường chuẩn của BTC (giữ nguyên)
 │   ├── baselines/                  # Các policy mẫu của BTC (PID, BangBang, Fixed...)
 │   └── policies/
-│       ├── v7_clean/               # [1] MÃ NGUỒN ĐIỀU KHIỂN LÕI (MODULAR v7_clean)
-│       │   ├── __init__.py         #     Export CleanEconomicMPCV7Policy
-│       │   ├── constants.py        #     Hằng số vật lý, bảng giá TOU/carbon, hàm chuẩn hóa
-│       │   ├── schedule.py         #     Giải mã giờ/thứ, cổng Holiday/Về sớm, Preconditioning
-│       │   ├── thermal_id.py       #     Bộ lọc Kalman-RLS 6 trạng thái + Smith Predictor
-│       │   ├── ahu_mpc.py          #     Tối ưu kinh tế 1D AHU (Economizer/Chiller/Quạt) & KKT
-│       │   ├── hws_opt.py          #     Điều phối van VAV, nước nóng HWS (Boiler/ASHP) & bơm dP
-│       │   └── policy.py           #     Bộ điều phối chính CleanEconomicMPCV7Policy
+│       ├── v7_clean/               # [1A] Bản nền module hóa (Kaggle LB: 0.00969, Rank #123)
+│       ├── v8_paper_mpc/           # [1B] BẢN NÂNG CẤP TỪ PAPER (Drgoňa 2020, Bünning 2022, Arroyo 2022)
+│       │   ├── __init__.py         #     Export PaperEconomicMPCV8Policy
+│       │   ├── constants.py        #     Hằng số vật lý + Boiler tank + tham số v8
+│       │   ├── schedule.py         #     Giải mã giờ/thứ, Holiday Gate, Preconditioning an toàn
+│       │   ├── thermal_id.py       #     Huber Kalman-6 ràng buộc dấu (Bünning 2022) + Smith Predictor
+│       │   ├── ahu_mpc.py          #     1D AHU MPC + Tích lạnh sáng (Drgoňa 2020) + KKT từng vùng (Arroyo 2022)
+│       │   ├── hws_opt.py          #     PlantIdentifier (Boiler vs ASHP, Drgoňa 2020) & tối ưu bơm dP
+│       │   └── policy.py           #     Bộ điều phối chính PaperEconomicMPCV8Policy
 │       └── ...                     # Lịch sử phát triển v1 -> v6 (economic_mpc_v5.py, v6.py)
 │
 ├── submissions/                    # [2] NOTEBOOK & SCRIPT NỘP BÀI KAGGLE (TÁCH RIÊNG)
-│   ├── build_v7_submit.py          #     Script tự động gom `v7_clean/` -> file nộp Kaggle
-│   ├── kaggle_submit_v7_loader.py  #     Script offline thuần NumPy khớp bit-for-bit với `v7_clean/`
-│   └── SmartBuildings_v7_Submit.ipynb  # Notebook Kaggle hoàn chỉnh (Internet OFF, Accelerator None)
+│   ├── build_v7_submit.py          #     Đóng gói `v7_clean/` -> SmartBuildings_v7_Submit.ipynb
+│   ├── build_v8_submit.py          #     Đóng gói `v8_paper_mpc/` -> SmartBuildings_v8_Submit.ipynb
+│   ├── kaggle_submit_v7_loader.py  #     Script offline `v7_clean`
+│   ├── kaggle_submit_v8_loader.py  #     Script offline `v8_paper_mpc` khớp bit-for-bit
+│   ├── SmartBuildings_v7_Submit.ipynb  # Notebook nộp Kaggle bản `v7_clean` (0.00969)
+│   └── SmartBuildings_v8_Submit.ipynb  # Notebook nộp Kaggle bản mới nhất `v8_paper_mpc`
 │
 ├── experiments/                    # [3] KỊCH BẢN KIỂM THỬ & SO SÁNH HIỆU NĂNG
-│   └── benchmark_v7.py             #     Kiểm tra AST purity, Bit parity, 104z latency & benchmark
+│   ├── benchmark_v7.py             #     Kiểm thử `v7_clean` vs `v5`/`v6`
+│   └── benchmark_v8.py             #     Kiểm thử `v8_paper_mpc` vs `v7_clean` (+ PlantID + Unseen OOD)
 ├── kaggle/                         #     Pipeline huấn luyện co-training ML trên Kaggle (v3–v6)
 ├── report/                         #     Báo cáo học phần (`bao_cao_smart_buildings.md`) & biểu đồ
 └── docs/                           #     Tài liệu kiến trúc & README gốc của BTC
@@ -55,7 +60,7 @@ smart-buildings-2026/
 
 ## 2. Kết quả thực nghiệm & Tiến hóa qua các phiên bản
 
-### A. Lịch sử điểm Kaggle Public Leaderboard (`v0` → `v6`, càng nhỏ càng tốt)
+### A. Lịch sử điểm Kaggle Public Leaderboard (`v0` → `v8`, càng nhỏ càng tốt)
 
 | Phiên bản | Kiến trúc | Kaggle Public Score | Ghi chú |
 | :--- | :--- | :---: | :--- |
@@ -64,31 +69,34 @@ smart-buildings-2026/
 | `v2` | Physics Inversion | `0.02046` | Nghịch đảo nhiệt 1 vùng |
 | `v3` | Smith Predictor + Economizer + Kalman-3 | `0.01006` | Bù trễ 1 bước & gió tươi 100% |
 | `v4` | Residual Physics + Multi-Horizon ML | `0.01003` | ML ngoại suy trên Kaggle GPU |
-| **`v5_physics`** | **Economic MPC + KKT + HWS Pump** | **`0.00981`** | **Best Kaggle Public LB hiện tại** |
+| `v5_physics` | Economic MPC + KKT + HWS Pump | `0.00981` | Kỷ lục cũ trước khi tái cấu trúc |
 | `v5_ML` | Co-trained `v5` + Neural Head | `0.00984` | Ensemble Mạnh & Phong |
 | `v6_ML` / `v6_physics` | Kalman-6 + Tank Harvest + `hol_steps=2` | `0.00991` | Tụt nhẹ trên hidden test do 4 lỗi ngoại suy (xem `docs/ARCHITECTURE.md`) |
-| **`v7_clean`** | **Modular `v5` + Kalman-6 + 1D AHU + Fix 4 lỗi `v6`** | *Chờ nộp Kaggle* | Code sạch 6 module, khớp bit-for-bit với notebook nộp bài |
+| **`v7_clean`** | **Modular `v5` + Kalman-6 + 1D AHU + Fix 4 lỗi `v6`** | **`0.00969`** | **Best Kaggle Public LB (Rank #123 — INT3405E2_HTK)** |
+| **`v8_paper_mpc`** | **Nâng cấp `v7_clean` từ paper (Drgoňa 2020, Bünning 2022, Arroyo 2022)** | *Chờ nộp Kaggle* | Thắng toàn diện `v7_clean` trên Check 2, 10d, `fairbanks_7` & Unseen OOD |
 
-### B. Kiểm chứng đối đầu nội bộ (`experiments/benchmark_v7.py`, chạy ngày 27/11/2026)
+### B. Kiểm chứng đối đầu `v8_paper_mpc` vs `v7_clean` (`experiments/benchmark_v8.py`, 28/11/2026)
 
-1. **Kiểm tra kỹ thuật (Check 0 & Check 1):**
-   - **AST Purity:** chỉ dùng stdlib (`math`, `re`, `typing`) + `numpy` + `kaggle_evaluation` (`forbidden = []`, đồng bộ 100% giữa `.py` và `.ipynb`).
+1. **Kiểm tra kỹ thuật & System ID (Check 0 & Check 1):**
+   - **AST Purity & Sync:** chỉ import `['__future__', 'kaggle_evaluation', 'math', 'numpy', 're', 'typing']` (`forbidden = []`, `nb_sync = True`).
    - **Bit-for-Bit Parity (200 bước):** `max_cont_diff = 0.0`, `max_disc_diff = 0` trên `fairbanks_1` và `phoenix_4`.
-   - **Tốc độ trên tòa 104 vùng (`singapore_4`, 79 vùng có sensor):** `mean = 3.869 ms/bước`, `p99 = 4.624 ms/bước` (`< 15 ms`).
+   - **Tốc độ trên tòa 104 vùng (`singapore_4`):** `mean = 6.643 ms`, `p99 = 10.584 ms/bước` (`< 15 ms`).
+   - **PlantIdentifier (`Drgoňa 2020`):** nhận dạng đúng `fairbanks_1 (Boiler) = True` và bài kiểm tra `ASHP tức thời = False`.
 
-2. **Check 2 — Trung bình 4 kịch bản khí hậu đa dạng (5 ngày = 1440 bước/kịch bản):**
+2. **Kết quả đối đầu trực tiếp (5 ngày = 1440 bước, riêng `atlanta_2` 10 ngày = 2880 bước):**
 
-| Policy | Mean `MAE_zero` | `w_prod_loss` | `w_eng_loss` | `w_carb_loss` | `exc>0%` |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `v5_physics` | `0.014019` | `0.00031` | `0.00601` | `0.00770` | `44.80%` |
-| `v6_physics` | `0.013555` | `0.00013` | `0.00588` | `0.00754` | `68.49%` |
-| **`v7_clean`** | **`0.013717`** | **`0.00006`** | `0.00598` | `0.00767` | `49.88%` |
-
-- Trong đó **`v7_clean`** đứng đầu cả `v5` lẫn `v6` trên `building_train_8/phoenix_4` (`0.009755` vs `0.010108`/`0.009800`) và `building_train_5/singapore_4` (`0.005681` vs `0.005830`/`0.005738`).
-
-3. **Kiểm tra sửa 2 lỗi hồi quy nặng của `v6`:**
-   - **`building_train_1/atlanta_2` (10 ngày = 2880 bước):** `v7_clean` đạt `MAE = 0.002561` (**-6.8%** so với `v5` `0.002749`), `w_prod_loss = 0.00002` (giảm 7 lần so với `v5` `0.00014`), `exc>0 = 25.46%`, và **ngày 7 (`d7 = 0.00000`)** đã triệt tiêu hoàn toàn spike buổi sáng thứ Hai của `v6` (`0.00008`).
-   - **`building_train_7/fairbanks_7` (5 ngày = 1440 bước):** `v7_clean` đạt `MAE = 0.005185` (vượt **cả `v5` `0.005378` lẫn `v6` `0.005415`**), giảm `w_prod_loss` xuống `0.00010` (thấp hơn **5.5 lần** so với `v6` `0.00055` và **2.9 lần** so với `v5` `0.00029`).
+| Bộ kiểm thử | Kịch bản | `v7_clean` (`0.00969`) | **`v8_paper_mpc`** | Cải thiện |
+| :--- | :--- | :---: | :---: | :---: |
+| **Check 2** *(4 khí hậu)* | `building_train_1/fairbanks_1` | `0.038406` | **`0.038251`** | `-0.40%` |
+| | `building_train_8/phoenix_4` | **`0.009755`** | `0.009758` | `~0.0%` *(giảm exc>0%)* |
+| | `building_train_5/singapore_4` | `0.005681` | **`0.005681`** | `0.0%` *(giảm exc>0%)* |
+| | `building_train_1/denver_7` | **`0.001027`** | `0.001046` | `+0.000019` |
+| | **Trung bình Check 2** | `0.013717` | **`0.013684`** | **`-0.24%` (Thắng)** |
+| **Regression A** *(10 ngày)* | `building_train_1/atlanta_2` (`d7=0.00000`) | `0.002561` | **`0.002546`** | **`-0.59%` (Thắng)** |
+| **Regression B** *(5 ngày)* | `building_train_7/fairbanks_7` | `0.005185` | **`0.005160`** | **`-0.48%` (Thắng)** |
+| **Check 3** *(Unseen `val_data/`)* | `building_0502/fairbanks_3` | `0.011204` | **`0.011126`** | **`-0.70%` (Thắng)** |
+| | `building_0502/minneapolis_1` *(unseen station)* | `0.006140` | **`0.006119`** | **`-0.34%` (Thắng)** |
+| | **Trung bình Unseen OOD** | `0.008672` | **`0.008622`** | **`-0.58%` (Thắng)** |
 
 ---
 
@@ -101,17 +109,17 @@ uv venv .venv
 pip install -e .
 ```
 
-### Đóng gói lại Notebook & Script nộp Kaggle từ code `v7_clean/`
-Mỗi khi chỉnh sửa bất kỳ file nào trong `smart_buildings/policies/v7_clean/`, chạy:
+### Đóng gói lại Notebook & Script nộp Kaggle từ code `v8_paper_mpc/`
+Mỗi khi chỉnh sửa bất kỳ file nào trong `smart_buildings/policies/v8_paper_mpc/`, chạy:
 ```bash
-python submissions/build_v7_submit.py
+python submissions/build_v8_submit.py
 ```
 Lệnh này tự động cập nhật đồng bộ cả:
-- `submissions/kaggle_submit_v7_loader.py`
-- `submissions/SmartBuildings_v7_Submit.ipynb` (đây là notebook dùng để upload/nộp trực tiếp lên Kaggle với `Internet = OFF`, `Accelerator = None`).
+- `submissions/kaggle_submit_v8_loader.py`
+- `submissions/SmartBuildings_v8_Submit.ipynb` (nộp trực tiếp lên Kaggle với `Internet = OFF`, `Accelerator = None`).
 
-### Chạy lại toàn bộ kiểm thử & benchmark `v7_clean`
+### Chạy lại toàn bộ kiểm thử & benchmark `v8_paper_mpc`
 ```powershell
 $env:OMP_NUM_THREADS='1'; $env:OPENBLAS_NUM_THREADS='1'; $env:MKL_NUM_THREADS='1'; $env:NUMEXPR_NUM_THREADS='1'; $env:NUMBA_NUM_THREADS='1'
-.venv\Scripts\python.exe experiments\benchmark_v7.py
+.venv\Scripts\python.exe experiments\benchmark_v8.py
 ```

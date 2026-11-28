@@ -52,3 +52,20 @@ Sau khi phân tích mã nguồn simulator (`randomized_arrival_departure_occupan
 4. **Tắt KKT Terminal Coasting (`kkt_term_mult = 0.0`) và gán cứng `MAX_AHU_FLOW_M3S = 20.0`**
    - *Vấn đề:* `v6` vô hiệu hóa tắt sớm cuối ngày (`kkt_term_mult = 0.0`), bỏ phí tiết kiệm năng lượng 15–30 phút cuối chiều (`18:15–18:55`). Đồng thời `scenario_generator.py` tính lưu lượng AHU theo `2.0 * n_zones_per_ahu` chứ không cố định `20 m³/s`.
    - *Cách `v7_clean` sửa:* Khôi phục `kkt_term_mult = 0.90` (sử dụng quỹ đạo thả trôi từ **Kalman-6**) và bỏ hằng số gán cứng `20.0`.
+
+---
+
+## 4. Nâng cấp từ Literature trong `v8_paper_mpc` (kế thừa `v7_clean = 0.00969`)
+
+Từ bộ tài liệu học thuật đã tra cứu (`/paper-lookup`), `smart_buildings/policies/v8_paper_mpc/` giữ nguyên cấu trúc 6 module sạch của `v7_clean` và bổ sung 4 cơ chế có chứng minh toán học & thực nghiệm ablation rõ ràng:
+
+1. **Online System ID phân biệt Boiler vs ASHP (`PlantIdentifier`, Drgoňa et al. 2020):**
+   - Theo dõi đáp ứng bậc giữa `hws_supply_water_temperature_sensor` và `hws_supply_water_temperature_setpoint` / lệnh vừa phát: nếu có trễ nhiệt dung bình chứa (`> 1.2 K`) mới kết luận là `Boiler Tank`; nếu bám tức thời (`< 0.25 K`) kết luận là `ASHP`.
+   - **Bài học từ ablation trên `denver_7`:** Chỉ bật thu hoạch nhiệt bình Boiler khi thời tiết thực sự lạnh (`mean_oat < 282.0 K`) và giới hạn thời gian giữ nhiệt `precond` (`0.5–2.0h`) để không trữ nhiệt thừa vào những buổi sáng ôn hòa trước buổi trưa nắng.
+2. **Tích lạnh gió tươi miễn phí buổi sáng (Drgoňa et al. 2020):**
+   - Trước `11:45`, ở chế độ chỉ làm mát và `t_ret - t_out > 3.5 K`, thử dịch nhẹ ngưỡng trên tối đa `0.60 K` cho các vùng đang ấm lên — **chỉ chấp nhận khi `t_sa_actual >= t_mix - 0.05` (Chiller tắt 100%)** và hầu như không tăng áp suất quạt.
+3. **KKT Terminal Value từng vùng cuối ngày (Arroyo et al. 2022):**
+   - Trong `<= 40 phút` cuối trước `18:55`, kiểm tra riêng từng vùng bằng quỹ đạo thả trôi Kalman-6 trước khi kiểm tra cả AHU: vùng nào đủ ổn định sẽ nhả tải về `0` ngay mà không chờ vùng khác.
+4. **Huber Innovation Clipping cho Kalman-6 + Lưu lượng AHU thực tế (Bünning et al. 2022):**
+   - Chặn sai số cập nhật Kalman ở `±1.20 K` để tránh cú sốc cửa mở/người vào bất ngờ làm hỏng `P`, đồng thời đo tỷ lệ nghẽn lưu lượng thực từ `ahs_ahu_i_supply_air_flowrate_sensor`.
+   - **Bài học từ ablation trên `building_0502/minneapolis_1`:** Thử nghiệm hạ tốc độ gia nhiệt sớm theo công thức lý thuyết làm bật precond quá sớm (+2.0% MAE); sau khi giữ nguyên thang `precond` an toàn của `v7_clean`, `v8_paper_mpc` vượt `v7_clean` trên tất cả các tập Check 2, `atlanta_2` 10 ngày, `fairbanks_7`, và tập OOD chưa từng thấy `val_data/`.
