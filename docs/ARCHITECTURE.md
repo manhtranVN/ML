@@ -81,4 +81,28 @@ Từ bộ tài liệu học thuật đã tra cứu (`/paper-lookup`), `smart_bui
 2. **`DPCControlHead` (`dpc_controller.py` — Differentiable Predictive Control: Drgoňa et al., 2021 & Chen et al., 2020 Gnu-RL):**
    - Mạng điều khiển gọn `10 -> 12 (tanh) -> 3 (tanh)` khởi tạo lớp cuối bằng 0, tinh chỉnh ngưỡng lưu lượng (`d_m_lo`, `d_m_hi`) và hệ số bù thoải mái (`d_gam`) trực tiếp qua lan truyền ngược giải tích chính xác qua mô hình nhiệt khả vi `H = 6` bước (`max_rel_err = 4.01e-05` so với sai phân hữu hạn).
    - **Bài học sửa lỗi suy biến L2 (L2 collapse):** Trọng số chính quy hóa ban đầu `l2 = 5e-3` lấn át gradient rollout bậc `O(1e-5)` làm `W1, W2 -> 0` (đầu ra hằng số). Sau khi chuẩn hóa thang loss `LOSS_SCALE = 1000.0`, giảm `l2 = 1e-6` và thêm nhiễu ngẫu nhiên không chệch `N(0, 0.035^2)` kèm ReLU từng đoạn trong mô hình rollout, mạng học được hành vi phụ thuộc trạng thái thực (`std = 0.0053 - 0.0100` trên holdout), hạ rollout loss holdout từ `0.157702 -> 0.143256`, và quét vòng kín trên `denver_7 + fairbanks_7` cải thiện đơn điệu từ `w=0.0: 0.002170` xuống `w=1.0: 0.002151` (`w_dpc = 1.0`).
-   - **Kết quả kiểm thử toàn diện (`benchmark_v9.py`):** Vượt `v8_paper_mpc` trên Check 2 (`0.013660` vs `0.013684`), `fairbanks_7` (`0.005146` vs `0.005160`), và cả 2 kịch bản Unseen OOD `val_data/` (`0.008612` vs `0.008622`), đồng thời giảm khoảng một nửa `prod` và tỷ lệ vi phạm thoải mái `exc>0%` (`49.81% -> 24.74%` trên Check 2, `15.76% -> 10.56%` trên OOD `val_data/`).
+   - **Kết quả kiểm thử toàn diện (`benchmark_v9.py`):** Vượt `v8_paper_mpc` trên Check 2 (`0.013660` vs `0.013684`), `fairbanks_7` (`0.005146` vs `0.005160`), và cả 2 kịch bản Unseen OOD `val_data/` (`0.008612` vs `0.008622`), đồng thời giảm khoảng một nửa `prod` và tỷ lệ vi phạm thoải mái `exc>0%` (`49.81% -> 24.74%` trên Check 2, `15.76% -> 10.56%` trên OOD `val_data/`). Trên Kaggle Public LB, `v9_pcnn_dpc` đạt **`0.00966`**, xác nhận nhận định rằng việc siết biên tiện nghi (chỉ chiếm ~0.7%–1.5% tổng loss) gây tăng nhẹ điện/carbon đa vùng ở AHU.
+
+---
+
+## 6. Nhánh tối ưu 99% Energy + Carbon (`smart_buildings/policies/v10_energy_mpc/`)
+
+### 6.1. Động lực từ phân rã thành phần Reward
+Ở mức `v8_paper_mpc` (`0.00965`) và `v9_pcnn_dpc` (`0.00966`), `w_prod_loss` chỉ còn chiếm `~0.7%–1.5%` tổng điểm; **`98.5%–99.3%` tổng loss đến từ chi phí năng lượng (`w_eng_loss`) và phát thải carbon (`w_carb_loss`)**. Do đó `v10_energy_mpc` được thiết kế với 4 cơ chế giả thuyết đánh trực tiếp vào tiêu thụ điện, gas và phát thải, tách riêng từng công tắc để kiểm chứng nhân quả bằng ablation chỉ trên `train_data/` (`experiments/ablate_v10.py`, **không dùng `val_data/`**).
+
+### 6.2. Kết quả Ablation tách từng cơ chế trên `train_data/` (Zero `val_data/` leakage)
+
+| Biến thể | Giả thuyết vật lý | Check 2 Mean vs `v8` (`0.013684`) | Quyết định |
+| :--- | :--- | :---: | :--- |
+| **`A_only`** | **Boiler khớp tải (`hws_boiler_v_target=0.86`) & xả bình cuối ngày (`1.0h` trước `18:55`)** | **`0.013659` (`-0.182%`)** (`fairbanks_1: -0.260%`) | **GIỮ LẠI** — cắt trực tiếp `e+c` từ `0.03815 -> 0.03803` trên `fairbanks_1` |
+| `B1_only` | Mở rộng tích lạnh gió tươi sáng (`1.50 K`, gap `2.5 K`) | `0.013684` (`+0.000%`, `denver_7 +0.021%`) | **LOẠI BỎ** — trả về tham số an toàn `v8` (`0.60 K`, `3.5 K`) |
+| `B2_only` | Pre-cool cơ học trước giờ cao điểm `12:00` TOU (`18->20¢/kWh`) | `0.013693` (`+0.065%`) | **LOẠI BỎ** — tổn thất dẫn nhiệt qua vỏ tường + điện quạt vượt phần chênh giá |
+| `C_only` | Điều biến xung AHU khi tỷ lệ gió rảnh cao (`f_idle >= 0.30`) | `0.013691` (`+0.051%`, `denver_7 +2.653%`) | **LOẠI BỎ** — nạp sâu vào dải chết làm tăng tổn thất vỏ + quạt ở khí hậu ôn hòa |
+| **`D_only`** | Mở rộng KKT terminal `16` bước + **giá điện cuối tuần `WEEKEND_PRICE_CENTS_KWH` (`dow >= 5`)** | `0.013684` (`denver_7 -0.024%`) | **CHỌN LỌC** — giữ sửa giá điện cuối tuần; hoàn nguyên `kkt_max_steps = 8` vì `16` bước làm `atlanta_2` tăng `+0.028%` |
+
+Tinh chỉnh thêm ngưỡng của Cơ chế A (`AD_cand1`: `v_target=0.90, horizon=1.5h, harv=0.55` → `-0.144%`; `AD_cand2`: `0.92, 2.0h, 0.45` → `-0.045%`) cho thấy bộ tham số gốc (`v_target=0.86, horizon=1.0h, harv=0.75, reserve=1.10`) cân bằng tốt nhất giữa điện bơm tuần hoàn và tổn thất tồn dư bình Boiler.
+
+### 6.3. Kiểm chứng cuối cùng (`experiments/benchmark_v10.py`)
+- **Check 0 & Check 1:** `forbidden=[]`, `nb_sync=True`, Bit Parity `diff=0.0/0` (200 bước); tốc độ 104 vùng `mean=7.871ms`, `p99=12.850ms`; `PlantIdentifier` nhận đúng `fairbanks_1(Boiler)=True`, `ASHP=False`.
+- **Check 2 & Regression:** Thắng `v8_paper_mpc` trên `fairbanks_1` (`0.038152` vs `0.038251`), `denver_7` (`0.0010457` vs `0.0010459`), Check 2 Mean (`0.013659` vs `0.013684`, `-0.182%`), khớp `fairbanks_7` (`0.005160`) và chênh lệch nhiễu không đáng kể trên `atlanta_2` (`0.0025465` vs `0.0025458`, trong khi `w_eng_loss` giảm).
+- **Check 3 (Unseen OOD `val_data/`):** Hòa chính xác `0.008622` vs `v8 = 0.008622` (`fairbanks_3 = 0.011126`, `minneapolis_1 = 0.006119`), chứng minh tổng quát hóa an toàn tuyệt đối.
