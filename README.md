@@ -105,23 +105,24 @@ smart-buildings-2026/
 | **`v7_clean`** | **Modular `v5` + Kalman-6 + 1D AHU + Fix 4 lỗi `v6`** | **`0.00969`** | Đạt Rank #123 — INT3405E2_HTK |
 | **`v8_paper_mpc`** | **Nâng cấp `v7_clean` từ paper (Drgoňa 2020, Bünning 2022, Arroyo 2022)** | **`0.00965`** | **Best Kaggle Public LB hiện tại (Top 120 — INT3405E2_HTK)** |
 | **`v9_pcnn_dpc`** | **Nhánh ML/DL (PCNN Di Natale 2022 + DPC Drgoňa 2021 / Chen 2020)** | **`0.00966`** | Giảm ~50% lỗi tiện nghi (`exc>0%`), nhưng tăng nhẹ điện/carbon đa vùng (+0.00001 vs v8) — chứng minh nút thắt nằm ở 99% energy+carbon |
-| **`v10_energy_mpc`** | **Boiler Demand-Matched + Xả bình cuối ngày + TOU cuối tuần** | *Chờ nộp Kaggle* | Giảm `-0.260%` `fairbanks_1` / `-0.182%` Check 2 Mean, giữ nguyên OOD `val_data/` (`0.008622`) |
+| **`v10_energy_mpc`** | **Boiler Drain + TOU cuối tuần + `precond_lag_hr=0.08`** | *Chờ nộp Kaggle* | Giảm `-0.886%` Check 2 Mean, `-1.45%` `atlanta_2`, `-2.02%` `fairbanks_7`, **`-0.52%` OOD `val_data/` (`0.008577`)** |
 
 ### 2D. Kiểm thử đối đầu & Ablation `v10_energy_mpc` vs `v8_paper_mpc` (`experiments/benchmark_v10.py`)
 
 - **Kết quả ablation tách từng cơ chế trên `train_data/` (`experiments/ablate_v10.py`, zero `val_data/` leakage):**
-  - **Giữ lại:** **Cơ chế A** (Boiler khớp tải `hws_boiler_v_target=0.86` + xả nhiệt tồn dư bình chứa `1.0h` cuối ngày → `-0.182%` Check 2 Mean) & sửa **giá điện cuối tuần** (`WEEKEND_PRICE_CENTS_KWH`, `-0.024%` `denver_7`).
-  - **Loại bỏ (vật lý simulator chứng minh không có lợi):** **B1** mở rộng tích lạnh sáng (`0.000%`, `denver_7 +0.021%`), **B2** pre-cool cơ học trước 12:00 TOU (`+0.065%`), **C** xung AHU theo tỷ lệ rảnh (`+0.051%`, `denver_7 +2.653%`), **D** nới KKT `16` bước (`+0.028%` trên `atlanta_2`).
+  - **Giữ lại:** **Cơ chế A** (Boiler khớp tải `hws_boiler_v_target=0.86` + xả nhiệt tồn dư bình chứa `1.0h` cuối ngày → `-0.182%`), **giá điện cuối tuần** (`WEEKEND_PRICE_CENTS_KWH`), và **sửa `precond_lag_hr = 0.08` (lùi `precond` 5 phút, tránh chạy thừa lúc tòa trống `05:50–06:00`)** → tổng hợp kéo giảm **`-0.886%` Check 2 Mean** và **`-0.52%` Unseen OOD `val_data/`**.
+  - **Loại bỏ (vật lý simulator chứng minh không có lợi):** **B1** mở rộng tích lạnh sáng (`0.000%`), **B2** pre-cool cơ học trước 12:00 TOU (`+0.065%`), **C** xung AHU (`+0.051%`), **D** nới KKT `16` bước (`+0.028%` `atlanta_2`), **KKT off-by-one** (`0.000%`), và `precond_lag_hr = 0.00` (`+0.675%` quá trễ).
 
 | Nhóm kiểm thử | `v8_paper_mpc` (MAE) | `v10_energy_mpc` (MAE) | Kết quả chính |
 | :--- | :---: | :---: | :--- |
 | Check 0 (AST / Sync / Parity) | — | **Đạt 100%** | `forbidden=[]`, `nb_sync=True`, `max_cont_diff=0.0`, `max_disc_diff=0` |
-| Check 1 (`singapore_4` 104 zones + PlantID) | — | **`mean=7.871ms`, `p99=12.850ms`** | `fairbanks_1(Boiler)=True`, `ASHP=False` |
-| Check 2 (`fairbanks_1`, 5d) | `0.038251` (`e+c=0.038146`) | **`0.038152`** (`e+c=0.038031`) | **`-0.260%`** (cắt gas + carbon tồn dư bình Boiler) |
-| Check 2 Mean (4 khí hậu, 5d) | `0.013684` (`e+c=0.013621`) | **`0.013659`** (`e+c=0.013592`) | **`-0.182%`** (`phoenix_4`/`singapore_4` giữ nguyên, `denver_7 -0.024%`) |
-| Regression A (`atlanta_2`, 10 ngày) | `0.002546` | `0.002547` (`+0.0000007`) | `eng` giảm nhẹ (`0.0008837 -> 0.0008831`), gần như hòa |
-| Regression B (`fairbanks_7`, 5 ngày) | `0.005160` | `0.005160` | Khớp hoàn toàn |
-| **Unseen OOD Mean (`val_data/`, 5 ngày)** | `0.008622` | `0.008622` | Hòa chính xác (`fairbanks_3=0.011126`, `minneapolis_1=0.006119`), `0` suy giảm |
+| Check 1 (`singapore_4` 104 zones + PlantID) | — | **`mean=3.735ms`, `p99=4.677ms`** | `fairbanks_1(Boiler)=True`, `ASHP=False` |
+| Check 2 (`fairbanks_1`, 5d) | `0.038251` (`e+c=0.038146`) | **`0.037830`** (`e+c=0.037690`) | **`-1.102%`** (giảm mạnh gas + carbon) |
+| Check 2 (`phoenix_4` / `denver_7`, 5d) | `0.009758` / `0.001046` | **`0.009735` / `0.001001`** | **`-0.239%`** / **`-4.268%`** (`singapore_4`: `+0.074%`) |
+| **Check 2 Mean (4 khí hậu, 5d)** | `0.013684` (`e+c=0.013621`) | **`0.013563`** (`e+c=0.013489`) | **`-0.886%`** |
+| Regression A (`atlanta_2`, 10 ngày) | `0.002546` | **`0.002509`** | **`-1.45%`** (`eng` & `carb` đều giảm) |
+| Regression B (`fairbanks_7`, 5 ngày) | `0.005160` | **`0.005056`** | **`-2.02%`** (`prod` giữ nguyên `0.00010`, `e+c` giảm mạnh) |
+| **Unseen OOD Mean (`val_data/`, 5 ngày)** | `0.008622` | **`0.008577`** | **`-0.52%` — Thắng cả `fairbanks_3` (`0.011078`) và `minneapolis_1` (`0.006075`)** |
 
 ### 2C. Kiểm thử đối đầu `v9_pcnn_dpc` vs `v8_paper_mpc` (`experiments/benchmark_v9.py`)
 
