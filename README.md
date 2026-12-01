@@ -103,9 +103,9 @@ smart-buildings-2026/
 | `v5_ML` | Co-trained `v5` + Neural Head | `0.00984` | Ensemble Mạnh & Phong |
 | `v6_ML` / `v6_physics` | Kalman-6 + Tank Harvest + `hol_steps=2` | `0.00991` | Tụt nhẹ trên hidden test do 4 lỗi ngoại suy (xem `docs/ARCHITECTURE.md`) |
 | **`v7_clean`** | **Modular `v5` + Kalman-6 + 1D AHU + Fix 4 lỗi `v6`** | **`0.00969`** | Đạt Rank #123 — INT3405E2_HTK |
-| **`v8_paper_mpc`** | **Nâng cấp `v7_clean` từ paper (Drgoňa 2020, Bünning 2022, Arroyo 2022)** | **`0.00965`** | **Best Kaggle Public LB hiện tại (Top 120 — INT3405E2_HTK)** |
+| **`v8_paper_mpc`** | **Nâng cấp `v7_clean` từ paper (Drgoňa 2020, Bünning 2022, Arroyo 2022)** | **`0.00965`** | Top 120 — INT3405E2_HTK |
 | **`v9_pcnn_dpc`** | **Nhánh ML/DL (PCNN Di Natale 2022 + DPC Drgoňa 2021 / Chen 2020)** | **`0.00966`** | Giảm ~50% lỗi tiện nghi (`exc>0%`), nhưng tăng nhẹ điện/carbon đa vùng (+0.00001 vs v8) — chứng minh nút thắt nằm ở 99% energy+carbon |
-| **`v10_energy_mpc`** | **Boiler Drain + TOU cuối tuần + `precond_lag_hr=0.08`** | *Chờ nộp Kaggle* | Giảm `-0.886%` Check 2 Mean, `-1.45%` `atlanta_2`, `-2.02%` `fairbanks_7`, **`-0.52%` OOD `val_data/` (`0.008577`)** |
+| **`v10_energy_mpc`** | **Boiler Drain + TOU cuối tuần + `precond_lag_hr=0.08`** | **`0.00964`** | **Best Kaggle Public LB hiện tại** — Giảm `-0.886%` Check 2 Mean, `-1.45%` `atlanta_2`, `-2.02%` `fairbanks_7`, **`-0.52%` OOD `val_data/` (`0.008577`)** |
 
 ### 2D. Kiểm thử đối đầu & Ablation `v10_energy_mpc` vs `v8_paper_mpc` (`experiments/benchmark_v10.py`)
 
