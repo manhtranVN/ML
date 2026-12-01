@@ -40,20 +40,28 @@ smart-buildings-2026/
 │       │   ├── ahu_mpc.py          #     Tối ưu 1D AHU + KKT từng vùng & toàn AHU
 │       │   ├── hws_opt.py          #     PlantIdentifier + Boiler Demand-Matched Setpoint & Xả bình cuối ngày
 │       │   └── policy.py           #     Bộ điều phối chính EnergyOptimalMPCV10Policy
+│       ├── v11_world_model/        # [1E] NHÁNH WORLD MODEL + DIFFERENTIABLE POLICY (GPU KAGGLE)
+│       │   ├── __init__.py         #     Export WorldModelResidualV11Policy & 3 residual heads
+│       │   ├── models.py           #     DeepSets AHU/Precond/Boiler MLP (pure NumPy inference)
+│       │   └── policy.py           #     WorldModelResidualV11Policy (kế thừa v10, fallback 0.0)
 │       └── ...                     # Lịch sử phát triển v1 -> v6 (economic_mpc_v5.py, v6.py)
 │
 ├── models/                         # Trọng số ML/DL nhẹ đã train (JSON, nạp pure-NumPy khi nộp offline)
 │   └── v9_pcnn_dpc_weights.json    #     Trọng số v9_pcnn_dpc (9,724 bytes, Zero leakage từ val_data/)
 │
-├── kaggle/                         # Notebook train trên GPU Kaggle (tùy chọn mở rộng)
-│   ├── build_kaggle_v9_notebook.py #     Script sinh notebook PyTorch GPU
-│   └── SmartBuildings_v9_PCNN_DPC_PyTorch_Train.ipynb  # Train PyTorch trên toàn bộ train_data/
+├── kaggle/                         # Notebook train trên GPU Kaggle
+│   ├── build_kaggle_v9_notebook.py #     Script sinh notebook PyTorch GPU (v9)
+│   ├── train_v11_world_model.py    #     Pipeline PyTorch GPU: 3 World Model + H=12 Differentiable Policy
+│   ├── build_kaggle_v11_notebook.py#     Đóng gói plug-and-play cho Kaggle GPU
+│   ├── SmartBuildings_v9_PCNN_DPC_PyTorch_Train.ipynb  # Train PyTorch v9
+│   └── SmartBuildings_v11_WorldModel_GPU_Train.ipynb   # Upload lên Kaggle GPU T4 x2 / P100
 │
 ├── submissions/                    # [2] NOTEBOOK & SCRIPT NỘP BÀI KAGGLE (TÁCH RIÊNG)
 │   ├── build_v7_submit.py          #     Đóng gói `v7_clean/` -> SmartBuildings_v7_Submit.ipynb
 │   ├── build_v8_submit.py          #     Đóng gói `v8_paper_mpc/` -> SmartBuildings_v8_Submit.ipynb
 │   ├── build_v9_submit.py          #     Đóng gói `v9_pcnn_dpc/` + JSON weights -> SmartBuildings_v9_Submit.ipynb
 │   ├── build_v10_submit.py         #     Đóng gói `v10_energy_mpc/` -> SmartBuildings_v10_Submit.ipynb
+│   ├── build_v11_submit.py         #     Đóng gói `v11_world_model/` + JSON weights GPU -> SmartBuildings_v11_Submit.ipynb
 │   ├── kaggle_submit_v7_loader.py  #     Script offline `v7_clean`
 │   ├── kaggle_submit_v8_loader.py  #     Script offline `v8_paper_mpc` khớp bit-for-bit
 │   ├── kaggle_submit_v9_loader.py  #     Script offline `v9_pcnn_dpc` khớp bit-for-bit
@@ -197,4 +205,12 @@ $env:OMP_NUM_THREADS='1'; $env:OPENBLAS_NUM_THREADS='1'; $env:MKL_NUM_THREADS='1
 $env:OMP_NUM_THREADS='1'; $env:OPENBLAS_NUM_THREADS='1'; $env:MKL_NUM_THREADS='1'; $env:NUMEXPR_NUM_THREADS='1'; $env:NUMBA_NUM_THREADS='1'
 .venv\Scripts\python.exe submissions\build_v10_submit.py
 .venv\Scripts\python.exe experiments\benchmark_v10.py --reuse-v8 results\benchmark_v8\summary.json
+```
+
+### Huấn luyện `v11_world_model` trên Kaggle GPU (`T4 x2` / `P100`)
+1. Upload notebook `kaggle/SmartBuildings_v11_WorldModel_GPU_Train.ipynb` lên Kaggle, bật **Internet = ON** và **Accelerator = GPU T4 x2** (hoặc `P100`), chạy **Save & Run All (Commit)**.
+2. Tải output `/kaggle/working/SmartBuildings_v11_Submit.ipynb` (đã nhúng sẵn trọng số `trained_artifacts_v11_world_model.json`, kiểm chứng trên `building_train_7` và tắt `alpha=0` nếu không vượt `v10`) để nộp offline với **Internet = OFF**.
+3. Nếu tải JSON về máy để tự đóng gói lại:
+```powershell
+.venv\Scripts\python.exe submissions\build_v11_submit.py --weights models\trained_artifacts_v11_world_model.json
 ```
