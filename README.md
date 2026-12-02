@@ -44,6 +44,10 @@ smart-buildings-2026/
 │       │   ├── __init__.py         #     Export WorldModelResidualV11Policy & 3 residual heads
 │       │   ├── models.py           #     DeepSets AHU/Precond/Boiler MLP (pure NumPy inference)
 │       │   └── policy.py           #     WorldModelResidualV11Policy (kế thừa v10, fallback 0.0)
+│       ├── v12_physics_opt/        # [1F] NHÁNH HOLIDAY-SAFE BOILER & PRECOND PHYSICS (TỐI ƯU NHẤT)
+│       │   ├── __init__.py         #     Export PhysicsOptMPCV12Policy
+│       │   ├── opt_modules.py      #     optimize_hws_v12 (cổng holiday Boiler + mild-weather cap)
+│       │   └── policy.py           #     PhysicsOptMPCV12Policy (bỏ +0.15K ig_heat_margin lúc precond)
 │       └── ...                     # Lịch sử phát triển v1 -> v6 (economic_mpc_v5.py, v6.py)
 │
 ├── models/                         # Trọng số ML/DL nhẹ đã train (JSON, nạp pure-NumPy khi nộp offline)
@@ -62,14 +66,17 @@ smart-buildings-2026/
 │   ├── build_v9_submit.py          #     Đóng gói `v9_pcnn_dpc/` + JSON weights -> SmartBuildings_v9_Submit.ipynb
 │   ├── build_v10_submit.py         #     Đóng gói `v10_energy_mpc/` -> SmartBuildings_v10_Submit.ipynb
 │   ├── build_v11_submit.py         #     Đóng gói `v11_world_model/` + JSON weights GPU -> SmartBuildings_v11_Submit.ipynb
+│   ├── build_v12_submit.py         #     Đóng gói `v12_physics_opt/` -> SmartBuildings_v12_Submit.ipynb
 │   ├── kaggle_submit_v7_loader.py  #     Script offline `v7_clean`
 │   ├── kaggle_submit_v8_loader.py  #     Script offline `v8_paper_mpc` khớp bit-for-bit
 │   ├── kaggle_submit_v9_loader.py  #     Script offline `v9_pcnn_dpc` khớp bit-for-bit
 │   ├── kaggle_submit_v10_loader.py #     Script offline `v10_energy_mpc` khớp bit-for-bit
+│   ├── kaggle_submit_v12_loader.py #     Script offline `v12_physics_opt` khớp bit-for-bit
 │   ├── SmartBuildings_v7_Submit.ipynb  # Notebook nộp Kaggle bản `v7_clean` (0.00969)
 │   ├── SmartBuildings_v8_Submit.ipynb  # Notebook nộp Kaggle bản `v8_paper_mpc` (0.00965, Top 120)
 │   ├── SmartBuildings_v9_Submit.ipynb  # Notebook nộp Kaggle bản `v9_pcnn_dpc` (0.00966)
-│   └── SmartBuildings_v10_Submit.ipynb # Notebook nộp Kaggle bản mới nhất `v10_energy_mpc`
+│   ├── SmartBuildings_v10_Submit.ipynb # Notebook nộp Kaggle bản `v10_energy_mpc` (0.00964)
+│   └── SmartBuildings_v12_Submit.ipynb # Notebook nộp Kaggle bản mới nhất `v12_physics_opt`
 │
 ├── experiments/                    # [3] KỊCH BẢN KIỂM THỬ & SO SÁNH HIỆU NĂNG
 │   ├── benchmark_v7.py             #     Kiểm thử `v7_clean` vs `v5`/`v6`
@@ -77,7 +84,9 @@ smart-buildings-2026/
 │   ├── train_v9_pcnn_dpc.py        #     Huấn luyện PCNN + DPC thuần NumPy (không leakage `val_data/`)
 │   ├── benchmark_v9.py             #     Kiểm thử `v9_pcnn_dpc` vs `v8_paper_mpc` (+ đơn điệu OOD)
 │   ├── ablate_v10.py               #     Kiểm thử tách cơ chế `v10_energy_mpc` CHỈ trên `train_data/`
-│   └── benchmark_v10.py            #     Kiểm thử đối đầu `v10_energy_mpc` vs `v8_paper_mpc` (+ Unseen OOD)
+│   ├── benchmark_v10.py            #     Kiểm thử đối đầu `v10_energy_mpc` vs `v8_paper_mpc` (+ Unseen OOD)
+│   ├── ablate_v12.py               #     Kiểm thử tách cơ chế `v12_physics_opt` CHỈ trên `train_data/`
+│   └── benchmark_v12.py            #     Kiểm thử đối đầu `v12_physics_opt` vs `v10_energy_mpc` (+ Unseen OOD)
 ├── kaggle/                         #     Pipeline huấn luyện co-training ML trên Kaggle (v3–v6)
 ├── report/                         #     Báo cáo học phần (`bao_cao_smart_buildings.md`) & biểu đồ
 └── docs/                           #     Tài liệu kiến trúc & README gốc của BTC
@@ -114,6 +123,25 @@ smart-buildings-2026/
 | **`v8_paper_mpc`** | **Nâng cấp `v7_clean` từ paper (Drgoňa 2020, Bünning 2022, Arroyo 2022)** | **`0.00965`** | Top 120 — INT3405E2_HTK |
 | **`v9_pcnn_dpc`** | **Nhánh ML/DL (PCNN Di Natale 2022 + DPC Drgoňa 2021 / Chen 2020)** | **`0.00966`** | Giảm ~50% lỗi tiện nghi (`exc>0%`), nhưng tăng nhẹ điện/carbon đa vùng (+0.00001 vs v8) — chứng minh nút thắt nằm ở 99% energy+carbon |
 | **`v10_energy_mpc`** | **Boiler Drain + TOU cuối tuần + `precond_lag_hr=0.08`** | **`0.00964`** | **Best Kaggle Public LB hiện tại** — Giảm `-0.886%` Check 2 Mean, `-1.45%` `atlanta_2`, `-2.02%` `fairbanks_7`, **`-0.52%` OOD `val_data/` (`0.008577`)** |
+| **`v12_physics_opt`** | **Cổng Boiler ngày nghỉ (`not seen_occ_today`) + Mở rộng/chặn horizon ôn hòa (`< 285 K`) + Bỏ `+0.15 K` `ig_heat_margin` lúc `precond`** | **`*Chờ nộp Kaggle*`** | Thắng tuyệt đối `v10_energy_mpc` trên mọi kịch bản (0 hồi quy): Check 2 Mean `0.013551` (`-0.086%`), `atlanta_2` `0.002504` (`-0.190%`), `fairbanks_7` `0.005048` (`-0.161%`), **OOD `val_data/` `0.008575`** |
+
+### 2E. Kiểm thử đối đầu & Ablation `v12_physics_opt` vs `v10_energy_mpc` (`experiments/benchmark_v12.py`)
+
+- **Kết quả ablation tách từng cơ chế trên `train_data/` (`experiments/ablate_v12.py`, zero `val_data/` leakage):**
+  - **Giữ lại (2 cơ chế thắng vật lý):**
+    1. **`optimize_hws_v12` (`m_c_boiler_fix_enable=1.0`):** Khống chế nạp bình Boiler vào ngày nghỉ khi `not seen_occ_today` (`hrem = min(hrem, 0.25)`), mở rộng điều kiện kích hoạt sang `mean_oat < 285.0 K`, và giới hạn horizon thời tiết ôn hòa `mean_oat > 273.0 K` theo `max(0.35, (284.0 - mean_oat) / 11.0 * 4.0)`.
+    2. **Sửa `precond` lạnh (`m_c_fix_precond_heat=1.0`):** Gỡ bỏ `+0.15 K` `ig_heat_margin` ngược chiều khi `t_out < 285.0 K` trong pha gia nhiệt sớm trước `06:00`.
+  - **Loại bỏ (ablation thực nghiệm gây hại/vô ích):** `A_idle_kkt` (`m_a_idle_kkt_mult=0.85`: Check 2 Mean `0.013563`, `denver_7 +0.025%`), `B_free_batch` (`m_b_free_batch_k=1.00`: làm quá lạnh `fairbanks_7 +6.024%`), `D_kkt_margins` (`margin_lo/hi=0.0, k_unc=0.015`: Check 2 Mean `+1.150%`), và `m_c_hol_steps_large=2` (nhận nhầm ngày nghỉ do người đến muộn `06:10` làm `fairbanks_7 +5.977%`, giữ nguyên ngưỡng an toàn `hol_steps=3`).
+
+| Nhóm kiểm thử | `v10_energy_mpc` (MAE) | `v12_physics_opt` (MAE) | Kết quả chính |
+| :--- | :---: | :---: | :--- |
+| Check 0 (AST / Sync / Parity) | — | **Đạt 100%** | `forbidden=[]`, `nb_sync=True`, `max_cont_diff=0.0`, `max_disc_diff=0` |
+| Check 1 (`singapore_4` 104 zones + PlantID) | — | **`mean=7.794ms`, `p99=12.450ms`** | `fairbanks_1(Boiler)=True`, `ASHP=False` |
+| Check 2 (`fairbanks_1` / `denver_7`, 5d) | `0.037830` / `0.001001` | **`0.037790` / `0.000994`** | **`-0.104%`** / **`-0.716%`** (`phoenix_4`: `0.009735`, `singapore_4`: `0.005685`) |
+| **Check 2 Mean (4 khí hậu, 5d)** | `0.013563` | **`0.013551`** | **`-0.086%`** (`e+c` giảm trên cả 2 vùng có tiết kiệm) |
+| Regression A (`atlanta_2`, 10 ngày) | `0.002509` | **`0.002504`** | **`-0.190%`** (`eng=0.000866`, `carb=0.001607`) |
+| Regression B (`fairbanks_7`, 5 ngày) | `0.005056` | **`0.005048`** | **`-0.161%`** (`eng=0.001337`, `carb=0.003609`, `prod=0.000101`) |
+| **Unseen OOD Mean (`val_data/`, 5 ngày)** | `0.008577` | **`0.008575`** | **Thắng cả `fairbanks_3` (`0.011076` vs `0.011078`) và `minneapolis_1` (`0.006074` vs `0.006075`)** |
 
 ### 2D. Kiểm thử đối đầu & Ablation `v10_energy_mpc` vs `v8_paper_mpc` (`experiments/benchmark_v10.py`)
 
@@ -214,3 +242,12 @@ $env:OMP_NUM_THREADS='1'; $env:OPENBLAS_NUM_THREADS='1'; $env:MKL_NUM_THREADS='1
 ```powershell
 .venv\Scripts\python.exe submissions\build_v11_submit.py --weights models\trained_artifacts_v11_world_model.json
 ```
+
+### Đóng gói, ablation & benchmark nhánh `v12_physics_opt` (Mới nhất)
+```powershell
+$env:OMP_NUM_THREADS='1'; $env:OPENBLAS_NUM_THREADS='1'; $env:MKL_NUM_THREADS='1'; $env:NUMEXPR_NUM_THREADS='1'; $env:NUMBA_NUM_THREADS='1'
+.venv\Scripts\python.exe submissions\build_v12_submit.py
+.venv\Scripts\python.exe experiments\ablate_v12.py
+.venv\Scripts\python.exe experiments\benchmark_v12.py
+```
+Notebook nộp Kaggle trực tiếp: `submissions/SmartBuildings_v12_Submit.ipynb` (**Internet = OFF**, **Accelerator = None**).

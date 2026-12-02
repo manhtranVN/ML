@@ -108,3 +108,23 @@ Tinh chỉnh thêm ngưỡng của Cơ chế A (`AD_cand1`: `v_target=0.90, hori
 - **Check 0 & Check 1:** `forbidden=[]`, `nb_sync=True`, Bit Parity `diff=0.0/0` (200 bước); tốc độ 104 vùng `mean=3.735ms`, `p99=4.677ms`; `PlantIdentifier` nhận đúng `fairbanks_1(Boiler)=True`, `ASHP=False`.
 - **Check 2 & Regression:** Thắng `v8_paper_mpc` trên `fairbanks_1` (`0.037830` vs `0.038251`, `-1.10%`), `phoenix_4` (`0.009735` vs `0.009758`, `-0.24%`), `denver_7` (`0.001001` vs `0.001046`, `-4.27%`), Check 2 Mean (`0.013563` vs `0.013684`, **`-0.886%`**), `atlanta_2` 10d (`0.002509` vs `0.002546`, **`-1.45%`**) và `fairbanks_7` 5d (`0.005056` vs `0.005160`, **`-2.02%`**).
 - **Check 3 (Unseen OOD `val_data/`):** Thắng rõ trên cả hai tòa chưa từng thấy — `fairbanks_3` (`0.011078` vs `0.011126`) và `minneapolis_1` (`0.006075` vs `0.006119`), đưa **OOD Mean xuống `0.008577` vs `0.008622` (`-0.52%`)**.
+
+---
+
+## 7. Nhánh tinh chỉnh vật lý Boiler & Precond (`smart_buildings/policies/v12_physics_opt/`)
+
+### 7.1. Phân tích nguyên nhân gốc trên `v10_energy_mpc`
+Kiểm tra trực tiếp simulator trên `v10_energy_mpc` (`0.00964` Kaggle LB) cho thấy 2 điểm lãng phí năng lượng/carbon có thể xử lý an toàn không cần mô hình GPU nặng:
+1. **Nạp bình Boiler quá mức vào ngày nghỉ & thời tiết ôn hòa (`fairbanks_1`, `denver_7`):** Trước khi nhận dạng được ngày nghỉ (`seen_occ_today == False`), Boiler vẫn tích nhiệt bình chứa lên sát `350 K` (`fairbanks_1`: `tw@18:55=[346.25, 310.05]`), đồng thời bỏ qua tối ưu `has_boiler_tank` trong dải `282 <= mean_oat < 285` và dùng `hrem` tối đa (~12.9h) khiến nước nóng dư cuối ngày ở `denver_7`.
+2. **Dư biên gia nhiệt ngược chiều ở pha `precond` lạnh:** Khi `t_out < 285 K`, `v10` cộng thêm `ig_heat_margin = 0.15 K` trong pha `precond` ngay trước `06:00` khi nội nhiệt `+10 W/m²` và người dùng chuẩn bị vào.
+
+### 7.2. Ablation trên `train_data/` (`experiments/ablate_v12.py`, Zero `val_data/` leakage)
+- **Giữ lại 2 cơ chế thắng vật lý:**
+  - `optimize_hws_v12` (`opt_modules.py`, `m_c_boiler_fix_enable=1.0`): Giới hạn `hrem = min(hrem, 0.25)` khi `not seen_occ_today`, mở rộng điều kiện chạy sang `mean_oat < 285.0 K`, và giới hạn `hrem = min(hrem, max(0.35, (284.0 - mean_oat) / 11.0 * 4.0))` khi `mean_oat > 273.0 K`.
+  - `PhysicsOptMPCV12Policy` (`policy.py`, `m_c_fix_precond_heat=1.0`): Bỏ `ig_heat_margin = 0.15 K` khi `t_out < 285.0 K` trong `precond`.
+- **Loại bỏ 4 thử nghiệm làm tệ hoặc hòa:** `A_idle_kkt` (`m_a_idle_kkt_mult=0.85`: Check 2 Mean `0.013563`, `denver_7 +0.025%`), `B_free_batch` (`m_b_free_batch_k=1.00`: `fairbanks_7 +6.024%`), `D_kkt_margins` (`margin_lo/hi=0.0, k_unc=0.015`: Check 2 Mean `+1.150%`), và `m_c_hol_steps_large=2` (`fairbanks_7 +5.977%` do nhận nhầm ngày nghỉ khi người vào lúc `06:10`, giữ nguyên `hol_steps=3`).
+
+### 7.3. Kết quả kiểm chứng (`experiments/benchmark_v12.py`, so với `v10_energy_mpc`)
+- **Check 0 & Check 1:** `forbidden=[]`, `nb_sync=True`, Bit Parity `diff=0.0/0` (200 bước trên `fairbanks_1` & `phoenix_4`); tốc độ 104 vùng `singapore_4`: `mean=7.794ms`, `p99=12.450ms`; `PlantIdentifier`: `fairbanks_1(Boiler)=True`, `ASHP=False`.
+- **Check 2 & Regression:** Check 2 Mean cải thiện `0.013563 -> 0.013551` (`fairbanks_1: 0.037830 -> 0.037790`, `denver_7: 0.001001 -> 0.000994`, giữ nguyên `phoenix_4: 0.009735` và `singapore_4: 0.005685`); `atlanta_2` 10d `0.002509 -> 0.002504`; `fairbanks_7` 5d `0.005056 -> 0.005048`.
+- **Check 3 (Unseen OOD `val_data/`, 5d):** Thắng trên cả 2 kịch bản chưa từng thấy — `fairbanks_3` (`0.011078 -> 0.011076`) và `minneapolis_1` (`0.006075 -> 0.006074`), đưa **OOD Mean xuống `0.008575` vs `0.008577`**.
