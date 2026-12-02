@@ -128,3 +128,31 @@ Kiểm tra trực tiếp simulator trên `v10_energy_mpc` (`0.00964` Kaggle LB) 
 - **Check 0 & Check 1:** `forbidden=[]`, `nb_sync=True`, Bit Parity `diff=0.0/0` (200 bước trên `fairbanks_1` & `phoenix_4`); tốc độ 104 vùng `singapore_4`: `mean=7.794ms`, `p99=12.450ms`; `PlantIdentifier`: `fairbanks_1(Boiler)=True`, `ASHP=False`.
 - **Check 2 & Regression:** Check 2 Mean cải thiện `0.013563 -> 0.013551` (`fairbanks_1: 0.037830 -> 0.037790`, `denver_7: 0.001001 -> 0.000994`, giữ nguyên `phoenix_4: 0.009735` và `singapore_4: 0.005685`); `atlanta_2` 10d `0.002509 -> 0.002504`; `fairbanks_7` 5d `0.005056 -> 0.005048`.
 - **Check 3 (Unseen OOD `val_data/`, 5d):** Thắng trên cả 2 kịch bản chưa từng thấy — `fairbanks_3` (`0.011078 -> 0.011076`) và `minneapolis_1` (`0.006075 -> 0.006074`), đưa **OOD Mean xuống `0.008575` vs `0.008577`**.
+
+
+---
+
+## 8. Nhánh ML/RL dựa trên 4 bài báo (`smart_buildings/policies/v13_gnn_rl_mpc/`)
+
+### 8.1. Nền tảng 4 bài báo khoa học (2020–2025)
+1. **Yang, Gaidhane, Drgoňa et al. (*Energy and AI*, 2024)** — *Physics-constrained graph modeling for building thermal dynamics*: Khai thác trực tiếp bản đồ phòng `floor_plan`/`zone_map` (trước đây bỏ trống hoàn toàn trong `v7..v12`) để trích xuất đồ thị kề không gian 4-connected (`graph_builder.py`), tỉ lệ tường ngoại vi `ext_wall_ratio`, diện tích `area_m2` và ghép **Physics-Constrained Graph Kalman-7** (`a_nbr >= 0`, `thermal_gnn.py`).
+2. **Garmendia et al. (CHESCA, *NeurIPS 2023 CityLearn 1st Place*) & Wang & Dong (2023/2024)**: Dự báo nhiệt độ ngoài trời theo chu kỳ ngày đêm `DiurnalOATForecaster` (Ridge 11 chiều đa chân trời `[+1h, +2h, +4h, +6h]`) và bộ lọc tồn tại hiện diện `OccupancySurvivalFilter` (`forecaster.py`).
+3. **Berkes, Vakalis, Rolnick, Bengio (*ICML CO-BUILD*, 2025)** — *HVAC-GRACE*: Mạng Heterogeneous GNN bất biến kích thước tòa nhà (`models.py`: `ZoneEncoder 12->8`, truyền tin lân cận 1-hop `m_nbr_i`, tổng hợp hoán vị AHU `20` chiều và 3 đầu khởi tạo 0 là `eco_head`, `zone_head`, `plant_head`).
+4. **Gros & Zanon (*IEEE TAC*, 2020)** — *Data-driven Economic NMPC using Reinforcement Learning*: Huấn luyện vòng kín trực tiếp trên simulator thật bằng **Antithetic OpenAI-ES** (`train_v13_gnn_rl_mpc.py`) kết hợp Common Random Numbers (tạo mới môi trường từng rollout + `del env; gc.collect()` để triệt tiêu nhiễu RNG `±4%` của occupancy/convection).
+
+### 8.2. Kết quả từng giai đoạn huấn luyện & lọc cổng Holdout (`models/v13_gnn_rl_mpc_weights.json`, zero `val_data/` leakage)
+- **Stage 1A (`DiurnalOATForecaster`, `69,835` train / `17,460` val trên 5 trạm train, cấm `minneapolis.csv`):** Val RMSE `[1.116, 1.728, 2.540, 3.099]` K so với Flat Persistence `[1.373, 2.322, 3.875, 5.071]` (`-38.9%` tại `+6h`).
+- **Stage 1B (`FloorPlanGraphExtractor` + `Graph-Kalman-7`):** Khớp chính xác 39/39 vùng `denver_7` (`12.8 ms`, `max_area_rel_diff = 0.000000`) và 79/79 vùng `singapore_4` (`15.4 ms`, `max_area_rel_diff = 0.000000`). Trên holdout CRN `building_train_7`, `Graph-Kalman-7` (`0.003433`) kém hơn `Kalman-6` (`0.003428`, `+0.122%`), nên đặt `use_graph_kalman = False` nhưng giữ nguyên đặc trưng đồ thị kề làm đầu vào cho `HeteroGNNEcoPolicy`.
+- **Stage 2 & Cổng lọc tách kênh (`building_train_7` + rào chắn Energy+Carbon + rào chắn 5 ngày Boiler `fairbanks_1`):**
+  - Antithetic OpenAI-ES (`mode="local"`, `dim=70`, 3 thế hệ trên `building_train_8/{atlanta_1, phoenix_4}`) đạt `best_train_rel = -0.562%`.
+  - Cổng lọc tách 5 kênh trên `building_train_7` (3 kịch bản, 576 bước, CRN `0%` nhiễu):
+    - `alpha_eco`: `-0.010%` → tắt (`0.0`).
+    - **`alpha_zone_cool = 0.5`**: **`b7_rel = -0.455%`** (`0.003428 -> 0.003413`) → **giữ `0.5`**.
+    - `alpha_zone_heat`: làm tăng `eng+carb` trên `fairbanks_7` (`+0.179%` / `+0.321%`) → bị chặn (`0.0`).
+    - `alpha_plant_precond = 0.5`: đạt `b7_rel = -1.185%`, `fb7_ec = -0.228%` trên 2 ngày, nhưng bị **rào chắn 5 ngày mùa đông Boiler (`building_train_1/fairbanks_1`)** chặn do `0.037830 > 0.037790` → đặt `0.0` (chờ train `--mode kaggle` có `fairbanks_8` để tái kiểm định).
+    - `alpha_plant_hrem`: tắt (`0.0`).
+
+### 8.3. Kiểm chứng đối đầu (`experiments/benchmark_v13.py`, so với `v12_physics_opt` & `v10_energy_mpc`)
+- **Check 0 & Check 1:** `forbidden=[]`, `nb_sync=True`, Bit Parity `max_cont_diff=0.0`, `max_disc_diff=0` (200 bước trên `fairbanks_1` & `phoenix_4`); tòa 104 vùng `singapore_4`: `init_graph=32.7ms`, `step mean=9.145ms`, `p99=13.446ms`, `max=13.457ms`; `PlantID` `fairbanks_1(Boiler)=True`, `ASHP=False`.
+- **Check 2 (4 khí hậu, 5d):** Check 2 Mean giảm xuống **`0.013541`** — vượt cả `v12_physics_opt` (`0.013551`, `-0.074%`) và `v10_energy_mpc` (`0.013563`, `-0.162%`), giảm `exc>0%` từ `50.53% -> 42.69%`; thắng nổi bật ở `phoenix_4` (`0.009735 -> 0.009718`, `-0.175%`) và `singapore_4` (`0.005685 -> 0.005649`, `-0.633%`). Trên các kịch bản sưởi Regression A/B: `atlanta_2` 10d `0.002510` vs `0.002504` (`+0.000006`), `fairbanks_7` 5d `0.005051` vs `0.005048` (`+0.000003`, vẫn vượt `v10` `0.005056`).
+- **Check 3 (Unseen OOD `val_data/`, 5d):** Thắng trên **cả 2 kịch bản chưa từng thấy** — `building_0502/fairbanks_3` (`0.011076 -> 0.011074`) và `building_0502/minneapolis_1` (`0.006074 -> 0.006069`), đưa **OOD Mean xuống `0.008571` vs `0.008575` (`v12`) và `0.008577` (`v10`)**.
