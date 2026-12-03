@@ -137,9 +137,9 @@ smart-buildings-2026/
 | **`v7_clean`** | **Modular `v5` + Kalman-6 + 1D AHU + Fix 4 lỗi `v6`** | **`0.00969`** | Đạt Rank #123 — INT3405E2_HTK |
 | **`v8_paper_mpc`** | **Nâng cấp `v7_clean` từ paper (Drgoňa 2020, Bünning 2022, Arroyo 2022)** | **`0.00965`** | Top 120 — INT3405E2_HTK |
 | **`v9_pcnn_dpc`** | **Nhánh ML/DL (PCNN Di Natale 2022 + DPC Drgoňa 2021 / Chen 2020)** | **`0.00966`** | Giảm ~50% lỗi tiện nghi (`exc>0%`), nhưng tăng nhẹ điện/carbon đa vùng (+0.00001 vs v8) — chứng minh nút thắt nằm ở 99% energy+carbon |
-| **`v10_energy_mpc`** | **Boiler Drain + TOU cuối tuần + `precond_lag_hr=0.08`** | **`0.00964`** | **Best Kaggle Public LB hiện tại** — Giảm `-0.886%` Check 2 Mean, `-1.45%` `atlanta_2`, `-2.02%` `fairbanks_7`, **`-0.52%` OOD `val_data/` (`0.008577`)** |
-| **`v12_physics_opt`** | **Cổng Boiler ngày nghỉ (`not seen_occ_today`) + Mở rộng/chặn horizon ôn hòa (`< 285 K`) + Bỏ `+0.15 K` `ig_heat_margin` lúc `precond`** | `*Đã kiểm chuẩn*` | Check 2 Mean `0.013551` (`-0.086%` vs `v10`), `atlanta_2` `0.002504`, `fairbanks_7` `0.005048`, OOD `val_data/` `0.008575` |
-| **`v13_gnn_rl_mpc`** | **Đồ thị không gian `floor_plan` + Ridge OAT `[+1h..+6h]` + `HeteroGNNEcoPolicy` RL-MPC Antithetic ES (4 paper 2020–2025) trên nền `v12`** | **`*Chờ nộp Kaggle*`** | **Vượt `v12` & `v10` trên cả Check 2 Mean (`0.013541`) lẫn Check 3 Unseen OOD `val_data/` (`0.008571`)**; thắng mạnh `singapore_4` (`-0.633%`) & `phoenix_4` (`-0.175%`) |
+| **`v10_energy_mpc`** | **Boiler Drain + TOU cuối tuần + `precond_lag_hr=0.08`** | **`0.00964`** | Giảm `-0.886%` Check 2 Mean, `-1.45%` `atlanta_2`, `-2.02%` `fairbanks_7`, **`-0.52%` OOD `val_data/` (`0.008577`)** |
+| **`v12_physics_opt`** | **Cổng Boiler ngày nghỉ (`not seen_occ_today`) + Mở rộng/chặn horizon ôn hòa (`< 285 K`) + Bỏ `+0.15 K` `ig_heat_margin` lúc `precond`** | **`0.00963`** | **Đồng Best Kaggle Public LB (`-0.00001` vs `v10`)** — Check 2 Mean `0.013551`, `atlanta_2` `0.002504`, `fairbanks_7` `0.005048`, OOD `val_data/` `0.008575` |
+| **`v13_gnn_rl_mpc`** | **Đồ thị không gian `floor_plan` + Ridge OAT `[+1h..+6h]` + `HeteroGNNEcoPolicy` RL-MPC Antithetic ES (4 paper 2020–2025) trên nền `v12`** | **`0.00963`** | **Đồng Best Kaggle Public LB** — Vượt `v12` trên cả Check 2 Mean (`0.013541`) lẫn Check 3 Unseen OOD `val_data/` (`0.008571`), thắng mạnh `singapore_4` (`-0.633%`) & `phoenix_4` (`-0.175%`) |
 
 ### 2F. Kiểm thử đối đầu & Học RL-MPC đa vùng `v13_gnn_rl_mpc` (`experiments/benchmark_v13.py`)
 
