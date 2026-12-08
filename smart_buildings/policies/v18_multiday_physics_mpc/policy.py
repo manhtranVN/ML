@@ -628,7 +628,7 @@ class MultidayPhysicsMPCV18Policy(ILCPhysicsMPCV17Policy):
                     w_heat,
                     p["gamma_heat"],
                     ahu_regime,
-                    best_ratio_thr=pulse_ratio_thr,
+                    max_cost_ratio=pulse_ratio_thr,
                 )
                 if p_res is not None:
                     sol, t_lo_list, q_reqs, c_rem = p_res
